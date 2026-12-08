@@ -806,6 +806,15 @@ const v8::ArrayBuffer* v8__ArrayBuffer__New2(
 
 size_t v8__ArrayBuffer__ByteLength(const v8::ArrayBuffer& self) { return self.ByteLength(); }
 
+bool v8__ArrayBuffer__IsDetachable(const v8::ArrayBuffer& self) { return self.IsDetachable(); }
+
+bool v8__ArrayBuffer__WasDetached(const v8::ArrayBuffer& self) { return self.WasDetached(); }
+
+// The buffer must be detachable. Without a detach key.
+void v8__ArrayBuffer__Detach(const v8::ArrayBuffer& self, v8::Maybe<bool>* out) {
+    *out = ptr_to_local(&self)->Detach(v8::Local<v8::Value>());
+}
+
 SharedPtr v8__ArrayBuffer__GetBackingStore(const v8::ArrayBuffer& self) {
     return make_pod<SharedPtr>(ptr_to_local(&self)->GetBackingStore());
 }

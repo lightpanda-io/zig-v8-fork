@@ -440,6 +440,9 @@ long std__shared_ptr__v8__BackingStore__use_count(const SharedPtr* self);
 const ArrayBuffer* v8__ArrayBuffer__New(Isolate* isolate, size_t byte_len);
 const ArrayBuffer* v8__ArrayBuffer__New2(Isolate* isolate, const SharedPtr* backing_store);
 size_t v8__ArrayBuffer__ByteLength(const ArrayBuffer* self);
+bool v8__ArrayBuffer__IsDetachable(const ArrayBuffer* self);
+bool v8__ArrayBuffer__WasDetached(const ArrayBuffer* self);
+void v8__ArrayBuffer__Detach(const ArrayBuffer* self, MaybeBool* out);
 SharedPtr v8__ArrayBuffer__GetBackingStore(const ArrayBuffer* self);
 
 // ArrayBufferView
