@@ -76,7 +76,7 @@ const GnArgs = struct {
                 try args.appendSlice(gpa, "v8_enable_webassembly=false\n");
             },
             .linux => {
-                const is_musl = target.result.abi.isMusl();
+                const is_musl = isMuslRequested(target);
                 if (is_musl) {
                     const sysroot = self.musl_sysroot orelse {
                         std.debug.print("Building V8 for musl needs -Dmusl_sysroot, or -Dprebuilt_v8_path\n", .{});
@@ -127,6 +127,14 @@ const GnArgs = struct {
         return gpa.dupe(u8, args.items);
     }
 };
+
+/// Zig resolves a Linux target without an ABI, such as `x86_64-linux`, to
+/// musl, but GN still builds V8 for the host's glibc. Only an explicit
+/// `-musl` means a musl V8.
+fn isMuslRequested(target: std.Build.ResolvedTarget) bool {
+    const abi = target.query.abi orelse return false;
+    return abi.isMusl();
+}
 
 pub fn build(b: *std.Build) !void {
     const io = b.graph.io;
@@ -587,7 +595,7 @@ fn buildV8(
         patch_visibility.step.dependOn(bootstrapped_v8.step);
 
         var patched: *std.Build.Step = &patch_visibility.step;
-        if (target.result.os.tag == .linux and target.result.abi.isMusl()) {
+        if (target.result.os.tag == .linux and isMuslRequested(target)) {
             // GN has no musl target. Only the default (target) toolchain gets
             // it. In a native build, host tools such as mksnapshot share that
             // toolchain and must run on the glibc build machine, so executables
