@@ -25,6 +25,7 @@ jobs:
         run: |
           echo "OS=$(echo "${{ inputs.target }}" | cut -d- -f2)" >> "$GITHUB_ENV"
           echo "ARCH=$(echo "${{ inputs.target }}" | cut -d- -f1)" >> "$GITHUB_ENV"
+          echo "ABI=$(echo "${{ inputs.target }}" | cut -d- -f3)" >> "$GITHUB_ENV"
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
 
@@ -66,6 +67,18 @@ jobs:
             sudo ln -nsf "$CLANG_DIR/lib/linux/libclang_rt.builtins-aarch64.a" "$CLANG_DIR/lib/linux/libclang_rt.builtins.a"
             sudo ln -nsf "$CLANG_DIR/lib/linux" "$CLANG_DIR/lib/aarch64-unknown-linux-gnu"
 
+      # Alpine 3.22 ships musl 1.2.5, the version Zig 0.17 bundles.
+      - name: Musl sysroot
+        if: env.ABI == 'musl'
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD/musl-sysroot:/mnt" docker.io/library/alpine:3.22 \
+            apk --arch "${{ env.ARCH }}" --root /mnt --initdb --no-scripts \
+            --keys-dir "/usr/share/apk/keys/${{ env.ARCH }}" \
+            -X https://dl-cdn.alpinelinux.org/alpine/v3.22/main \
+            add musl-dev linux-headers gcc libgcc
+          echo "MUSL_ARGS=-Dmusl_sysroot=$PWD/musl-sysroot" >> "$GITHUB_ENV"
+
       - shell: bash
         run: zig env
 
@@ -75,7 +88,7 @@ jobs:
           if [ "${{ inputs.build_type }}" = "debug" ]; then
             zig build -Dtarget="${{ inputs.target }}" -Doptimize=debug -Dis_tsan=true -Dv8_enable_sandbox=true build-v8
           else
-            zig build -Dtarget="${{ inputs.target }}" -Doptimize=safe build-v8
+            zig build -Dtarget="${{ inputs.target }}" -Doptimize=safe ${{ env.MUSL_ARGS }} build-v8
           fi
 
       # zig's self-hosted linker doesn't work when we statically link V8. I'm
@@ -104,6 +117,9 @@ jobs:
         shell: bash
         run: |
           DST="${{ env.ARCH }}"
+          if [ "${{ env.ABI }}" = "musl" ]; then
+            DST="${DST}_musl"
+          fi
           if [ "${{ inputs.build_type }}" = "debug" ]; then
             DST="${DST}_debug"
           fi
