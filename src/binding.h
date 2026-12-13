@@ -923,6 +923,28 @@ void v8__Template__SetLazyDataProperty(
     PropertyAttribute attribute,
     SideEffectType getter_side_effect_type);
 
+// Mirrors v8::Intrinsic (V8_INTRINSICS_LIST in v8-template.h), in order.
+typedef enum Intrinsic {
+    kArrayProto_entries,
+    kArrayProto_forEach,
+    kArrayProto_keys,
+    kArrayProto_values,
+    kArrayPrototype,
+    kAsyncIteratorPrototype,
+    kErrorPrototype,
+    kIteratorPrototype,
+    kMapIteratorPrototype,
+    kObjProto_valueOf,
+    kSetIteratorPrototype,
+} Intrinsic;
+// Each instance gets the intrinsic of the context it is created in, e.g.
+// that context's Array.prototype.forEach.
+void v8__Template__SetIntrinsicDataProperty(
+    const Template* self,
+    const Name* key,
+    Intrinsic intrinsic,
+    PropertyAttribute attribute);
+
 typedef void (*AccessorNameGetterCallback)(const Name*, const PropertyCallbackInfo*);
 typedef void (*AccessorNameSetterCallback)(const Name*, const Value*, const PropertyCallbackInfo*);
 

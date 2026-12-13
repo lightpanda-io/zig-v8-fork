@@ -1591,6 +1591,14 @@ void v8__Template__SetLazyDataProperty(
         static_cast<v8::SideEffectType>(getter_side_effect_type));
 }
 
+void v8__Template__SetIntrinsicDataProperty(
+        const v8::Template& self,
+        const v8::Name& key,
+        v8::Intrinsic intrinsic,
+        v8::PropertyAttribute attribute) {
+    ptr_to_local(&self)->SetIntrinsicDataProperty(ptr_to_local(&key), intrinsic, attribute);
+}
+
 // ObjectTemplate
 
 const v8::ObjectTemplate* v8__ObjectTemplate__New__DEFAULT(
