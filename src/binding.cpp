@@ -491,6 +491,10 @@ const v8::Context* v8__Isolate__GetIncumbentContext(v8::Isolate* isolate) {
     return local_to_ptr(isolate->GetIncumbentContext());
 }
 
+const v8::Context* v8__Isolate__GetEnteredOrMicrotaskContext(v8::Isolate* isolate) {
+    return local_to_ptr(isolate->GetEnteredOrMicrotaskContext());
+}
+
 void v8__Isolate__ContextDisposedNotification(v8::Isolate* isolate) {
     isolate->ContextDisposedNotification(v8::ContextDependants::kSomeDependants);
 }

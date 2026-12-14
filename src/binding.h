@@ -275,6 +275,7 @@ bool v8__Isolate__HasStackHeadroom(Isolate* isolate, usize reserve_bytes);
 Isolate* v8__Isolate__GetCurrent();
 Context* v8__Isolate__GetCurrentContext(Isolate* isolate);
 Context* v8__Isolate__GetIncumbentContext(Isolate* isolate);
+Context* v8__Isolate__GetEnteredOrMicrotaskContext(Isolate* isolate);
 const Value* v8__Isolate__ThrowException(
     Isolate* isolate,
     const Value* exception);
