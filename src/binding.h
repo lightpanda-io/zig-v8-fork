@@ -530,6 +530,7 @@ Context* v8__Context__FromSnapshot__Config(Isolate* isolate, size_t context_snap
 void v8__Context__Enter(const Context* context);
 void v8__Context__Exit(const Context* context);
 void v8__Context__DetachGlobal(const Context* context);
+void v8__Context__SetMicrotaskQueue(const Context* context, MicrotaskQueue* queue);
 const Object* v8__Context__Global(const Context* self);
 const Value* v8__Context__GetEmbedderData(
     const Context* self,
