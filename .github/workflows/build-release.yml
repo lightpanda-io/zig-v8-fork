@@ -32,6 +32,20 @@ jobs:
       target: aarch64-linux
       build_type: release
 
+  build-x86_64-linux-musl:
+    uses: ./.github/workflows/_prebuild-v8.yml
+    with:
+      runner: ubuntu-22.04
+      target: x86_64-linux-musl
+      build_type: release
+
+  build-arm64-linux-musl:
+    uses: ./.github/workflows/_prebuild-v8.yml
+    with:
+      runner: ubuntu-24.04-arm
+      target: aarch64-linux-musl
+      build_type: release
+
   build-aarch64-macos:
     uses: ./.github/workflows/_prebuild-v8.yml
     with:
