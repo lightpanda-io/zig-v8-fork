@@ -910,6 +910,12 @@ void v8__Context__Exit(const v8::Context& context) { ptr_to_local(&context)->Exi
 
 void v8__Context__DetachGlobal(const v8::Context& context) { ptr_to_local(&context)->DetachGlobal(); }
 
+void v8__Context__SetMicrotaskQueue(
+        const v8::Context& context,
+        v8__MicrotaskQueue* queue) {
+    ptr_to_local(&context)->SetMicrotaskQueue(queue ? queue->queue.Get() : nullptr);
+}
+
 const v8::Object* v8__Context__Global(
         const v8::Context& self) {
     return local_to_ptr(ptr_to_local(&self)->Global());
