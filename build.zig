@@ -359,12 +359,17 @@ pub fn build(b: *std.Build) !void {
     });
     const binding_module = binding.mod;
 
+    // V8 bundles its own libc++, but on Linux it needs the unwinder that Zig
+    // links along with libc++. Zig cannot build its libc++ for the MSVC ABI.
+    const link_libcpp = target.result.abi != .msvc;
+
     // the module we export as a library
     const v8_module = b.addModule("v8", .{
         .root_source_file = b.path("src/v8.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+        .link_libcpp = link_libcpp,
     });
     v8_module.addImport("binding", binding_module);
     v8_module.addImport("default_exports", build_opts.createModule());
@@ -386,6 +391,7 @@ pub fn build(b: *std.Build) !void {
             .target = target,
             .optimize = optimize,
             .link_libc = true,
+            .link_libcpp = link_libcpp,
         });
 
         // test
