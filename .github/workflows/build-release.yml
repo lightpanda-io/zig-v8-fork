@@ -66,3 +66,11 @@ jobs:
       runner: macos-26
       target: aarch64-ios-simulator
       build_type: release
+
+  # Visual Studio 2026 is on this image. The windows-2025-vs2026 label is deprecated.
+  build-x86_64-windows:
+    uses: ./.github/workflows/_prebuild-v8.yml
+    with:
+      runner: windows-2025
+      target: x86_64-windows-msvc
+      build_type: release

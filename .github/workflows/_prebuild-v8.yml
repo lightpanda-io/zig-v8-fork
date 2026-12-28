@@ -20,12 +20,13 @@ jobs:
   build:
     runs-on: ${{ inputs.runner }}
     steps:
+      # Prefixed, since Windows has an `OS` variable of its own (Windows_NT).
       - name: Parse target
         shell: bash
         run: |
-          echo "OS=$(echo "${{ inputs.target }}" | cut -d- -f2)" >> "$GITHUB_ENV"
-          echo "ARCH=$(echo "${{ inputs.target }}" | cut -d- -f1)" >> "$GITHUB_ENV"
-          echo "ABI=$(echo "${{ inputs.target }}" | cut -d- -f3)" >> "$GITHUB_ENV"
+          echo "V8_OS=$(echo "${{ inputs.target }}" | cut -d- -f2)" >> "$GITHUB_ENV"
+          echo "V8_ARCH=$(echo "${{ inputs.target }}" | cut -d- -f1)" >> "$GITHUB_ENV"
+          echo "V8_ABI=$(echo "${{ inputs.target }}" | cut -d- -f3)" >> "$GITHUB_ENV"
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
 
@@ -36,6 +37,13 @@ jobs:
       - name: Zig 0.16 zip-fetch workaround
         shell: bash
         run: mkdir -p "${ZIG_GLOBAL_CACHE_DIR:-$HOME/.cache/zig}/tmp"
+
+      # Git for Windows converts line endings to CRLF by default. This has to
+      # come before the checkout, and also covers the repositories gclient clones.
+      - name: Keep LF line endings (Windows)
+        if: contains(inputs.target, 'windows')
+        shell: bash
+        run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v6.0.2
         with:
@@ -67,14 +75,36 @@ jobs:
             sudo ln -nsf "$CLANG_DIR/lib/linux/libclang_rt.builtins-aarch64.a" "$CLANG_DIR/lib/linux/libclang_rt.builtins.a"
             sudo ln -nsf "$CLANG_DIR/lib/linux" "$CLANG_DIR/lib/aarch64-unknown-linux-gnu"
 
+      # V8 builds with exactly this SDK (SDK_VERSION in its build/vs_toolchain.py)
+      # and the runner only has 10.0.26100, see actions/runner-images#14198. URL
+      # and hash are from winget's Microsoft.WindowsSDK.10.0.28000 manifest,
+      # version 10.0.28000.2957.
+      - name: Install Windows SDK 10.0.28000
+        if: contains(inputs.target, 'windows')
+        shell: pwsh
+        run: |
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          # GN copies dbghelp.dll, from the debuggers, to the output directory.
+          $required = "$kits\Include\10.0.28000.0\um\windows.h", "$kits\Lib\10.0.28000.0\um\x64\kernel32.lib", "$kits\Debuggers\x64\dbghelp.dll"
+          if ((Test-Path $required) -notcontains $false) { exit 0 }
+
+          $setup = "$env:RUNNER_TEMP\winsdksetup.exe"
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/e6cfffdc-0d3e-4c6c-96d7-d491da459a07/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe' -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($hash -ne 'E8E264ACA8BC34ABDF592352BF09F986A85CDB96DB0EFBA405CA9E149181FE61') { throw "unexpected winsdksetup.exe hash $hash" }
+
+          $process = Start-Process $setup -Wait -PassThru -ArgumentList '/features OptionId.DesktopCPPx64 OptionId.DesktopCPPx86 OptionId.WindowsDesktopDebuggers /quiet /norestart /ceip off'
+          if ($process.ExitCode -notin 0, 3010) { throw "winsdksetup.exe failed with exit code $($process.ExitCode)" }
+          if ((Test-Path $required) -contains $false) { throw 'Windows SDK 10.0.28000 is incomplete after its installation' }
+
       # Alpine 3.22 ships musl 1.2.5, the version Zig 0.17 bundles.
       - name: Musl sysroot
-        if: env.ABI == 'musl'
+        if: env.V8_ABI == 'musl'
         shell: bash
         run: |
           docker run --rm -v "$PWD/musl-sysroot:/mnt" docker.io/library/alpine:3.22 \
-            apk --arch "${{ env.ARCH }}" --root /mnt --initdb --no-scripts \
-            --keys-dir "/usr/share/apk/keys/${{ env.ARCH }}" \
+            apk --arch "${{ env.V8_ARCH }}" --root /mnt --initdb --no-scripts \
+            --keys-dir "/usr/share/apk/keys/${{ env.V8_ARCH }}" \
             -X https://dl-cdn.alpinelinux.org/alpine/v3.22/main \
             add musl-dev linux-headers gcc libgcc
           echo "MUSL_ARGS=-Dmusl_sysroot=$PWD/musl-sysroot" >> "$GITHUB_ENV"
@@ -104,10 +134,10 @@ jobs:
         shell: bash
         run: |
           V8_DIR=${{ inputs.lp_cache }}/v8-${{ env.V8_REVISION }}
-          V8_LIB_PATH=($V8_DIR/out/${{ env.OS }}/${{ inputs.build_type }}_*/obj/zig/libc_v8.a)
+          V8_LIB_PATH=($V8_DIR/out/${{ env.V8_OS }}/${{ inputs.build_type }}_*/obj/zig/libc_v8.a)
           "$V8_DIR/third_party/llvm-build/Release+Asserts/bin/clang++" \
             -shared -fuse-ld=lld -nostdlib++ \
-            -o "libc_v8_${{ env.V8_REVISION }}_${{ env.OS }}_${{ env.ARCH }}.so" \
+            -o "libc_v8_${{ env.V8_REVISION }}_${{ env.V8_OS }}_${{ env.V8_ARCH }}.so" \
             -Wl,-soname,libc_v8.so \
             -Wl,--version-script=build-tools/v8_exports.map \
             -Wl,--whole-archive "${V8_LIB_PATH[0]}" -Wl,--no-whole-archive \
@@ -116,25 +146,29 @@ jobs:
       - name: Find v8 library
         shell: bash
         run: |
-          DST="${{ env.ARCH }}"
-          if [ "${{ env.ABI }}" = "musl" ]; then
+          DST="${{ env.V8_ARCH }}"
+          if [ "${{ env.V8_ABI }}" = "musl" ]; then
             DST="${DST}_musl"
           fi
           if [ "${{ inputs.build_type }}" = "debug" ]; then
             DST="${DST}_debug"
           fi
-          if [ "${{ env.OS }}" = "ios" ]; then
+          if [ "${{ env.V8_OS }}" = "ios" ]; then
             DST="simulator_${DST}"
           fi
-          V8_LIB_PATH=(${{ inputs.lp_cache }}/v8-${{ env.V8_REVISION }}/out/${{ env.OS }}/${{ inputs.build_type }}_*/obj/zig/libc_v8.a)
-          mv "${V8_LIB_PATH[0]}" "libc_v8_${{ env.V8_REVISION }}_${{ env.OS }}_$DST.a"
+          LIB=libc_v8.a
+          if [ "${{ env.V8_OS }}" = "windows" ]; then
+            LIB=c_v8.lib
+          fi
+          V8_LIB_PATH=(${{ inputs.lp_cache }}/v8-${{ env.V8_REVISION }}/out/${{ env.V8_OS }}/${{ inputs.build_type }}_*/obj/zig/$LIB)
+          mv "${V8_LIB_PATH[0]}" "libc_v8_${{ env.V8_REVISION }}_${{ env.V8_OS }}_$DST.${LIB##*.}"
 
       - name: Upload the build
         if: startsWith(github.ref, 'refs/tags/')
         uses: ncipollo/release-action@v1
         with:
           allowUpdates: true
-          artifacts: libc_v8_*.a,libc_v8_*.so
+          artifacts: libc_v8_*.a,libc_v8_*.so,libc_v8_*.lib
           # Semver convention: hyphenated tags (v0.4.8-slim.0) are prereleases,
           # so experimental builds never become the "latest" release.
           prerelease: ${{ contains(github.ref_name, '-') }}
