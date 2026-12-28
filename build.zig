@@ -336,6 +336,23 @@ pub fn build(b: *std.Build) !void {
         const prepare_step = b.step("prepare-v8", "Prepare V8 source code");
         prepare_step.dependOn(bootstrapped_v8.step);
 
+        // libc++ headers, for C++ dependencies that would like to share V8's
+        // collection of C++ headers.
+        // These come out of a step so that their users wait for the checkout:
+        // compilers silently skip an include directory that doesn't exist yet,
+        // and pick up another C++ standard library instead.
+        const v8_checkout = b.addMutateFiles(b.graph.cwdRelativePath(v8_dir));
+        v8_checkout.step.name = "V8 checkout";
+        v8_checkout.step.dependOn(bootstrapped_v8.step);
+        const v8_root = v8_checkout.getDirectory();
+        // `__config_site` and `__assertion_handler`.
+        b.addNamedLazyPath("libcxx_config", v8_root.path(b, "buildtools/third_party/libc++"));
+        b.addNamedLazyPath("libcxx_include", v8_root.path(b, "third_party/libc++/src/include"));
+        // Export `lld-link` V8 use; Windows-only.
+        if (builtin.os.tag == .windows) {
+            b.addNamedLazyPath("lld_link", v8_root.path(b, "third_party/llvm-build/Release+Asserts/bin/lld-link.exe"));
+        }
+
         // Otherwise, go through build process.
         break :blk try buildV8(b, v8_dir, depot_tools_dir, bootstrapped_v8, target, gn_args, shared_v8);
     };
