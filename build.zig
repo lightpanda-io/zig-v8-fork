@@ -232,8 +232,18 @@ fn isMuslRequested(target: std.Build.ResolvedTarget) bool {
 
 pub fn build(b: *std.Build) !void {
     const io = b.graph.io;
-    const target = b.standardTargetOptions(.{});
+    const target = b.standardTargetOptions(.{
+        // Windows is MSVC-ABI only.
+        .default_target = if (builtin.os.tag == .windows) .{ .abi = .msvc } else .{},
+    });
     const optimize = b.standardOptimizeOption(.{});
+
+    // V8 on Windows is built with clang-cl against the MSVC ABI; the library
+    // cannot be linked into a MinGW (gnu ABI) binary.
+    if (target.result.os.tag == .windows and target.result.abi != .msvc) {
+        std.process.fatal("unsupported target {s}; Windows is only supported with the MSVC ABI " ++
+            "(x86_64-windows-msvc)", .{try target.result.zigTriple(b.allocator)});
+    }
 
     const shared_v8 = b.option(bool, "shared_v8", "Link V8 as a shared library") orelse false;
 
