@@ -80,6 +80,38 @@ fn findVs2026(b: *std.Build, program_files: ?[]const u8) ?[]const u8 {
     return null;
 }
 
+/// Longest `cache_root` the V8 checkout fits under while Windows limits paths to
+/// 259 characters: the Rust toolchain, unpacked by Python, nests 158 deep in it.
+const max_win_cache_root = 86;
+
+/// Keeps `gclient sync` working where long paths aren't enabled system-wide,
+/// which is the default on Windows. `cache_root` must be absolute.
+fn allowLongPaths(step: *std.Build.Step.Run, cache_root: []const u8) void {
+    if (builtin.os.tag != .windows) {
+        return;
+    }
+
+    const b = step.step.owner;
+    const env_map = step.getEnvMap();
+
+    if (cache_root.len > max_win_cache_root) {
+        std.debug.print("warning: cache root {s} is {d} characters long; over {d}, bootstrapping V8 fails unless " ++
+            "long paths are enabled in Windows. Pass a shorter -Dcache_root otherwise.\n", .{ cache_root, cache_root.len, max_win_cache_root });
+    }
+
+    // By default, gsutil is unpacked deep inside of the V8 checkout.
+    if (env_map.get("DEPOT_TOOLS_GSUTIL_BIN_DIR") == null) {
+        step.setEnvironmentVariable("DEPOT_TOOLS_GSUTIL_BIN_DIR", b.pathJoin(&.{ cache_root, "gsutil" }));
+    }
+
+    // Git leaves out the files whose path is too long, and gclient carries on.
+    // Goes after the entries the caller may already have.
+    const count = if (env_map.get("GIT_CONFIG_COUNT")) |n| std.fmt.parseInt(u32, n, 10) catch 0 else 0;
+    step.setEnvironmentVariable(b.fmt("GIT_CONFIG_KEY_{d}", .{count}), "core.longpaths");
+    step.setEnvironmentVariable(b.fmt("GIT_CONFIG_VALUE_{d}", .{count}), "true");
+    step.setEnvironmentVariable("GIT_CONFIG_COUNT", b.fmt("{d}", .{count + 1}));
+}
+
 /// Copies every entry of `staged_files` into the V8 checkout, creating parent
 /// directories as needed.
 fn addStageFiles(b: *std.Build, v8_dir: []const u8) *std.Build.Step.WriteFile {
@@ -221,7 +253,12 @@ pub fn build(b: *std.Build) !void {
         b.option(bool, "inspector_subtype", "Export default valueSubtype and descriptionForValueSubtype") orelse true,
     );
 
-    const cache_root = b.option([]const u8, "cache_root", "Root directory for the V8 and depot_tools cache") orelse pathFromRoot(b, ".lp-cache");
+    // Absolute, as the tools run from inside of the checkout while the root of
+    // a dependency can be a relative path.
+    const cache_root = try std.fs.path.resolveAlloc(b.allocator, &.{
+        try std.process.currentPathAlloc(io, b.allocator),
+        b.option([]const u8, "cache_root", "Root directory for the V8 and depot_tools cache") orelse pathFromRoot(b, ".lp-cache"),
+    });
 
     const prebuilt_v8_path = b.option(LazyPath, "prebuilt_v8_path", "Path to a prebuilt libc_v8.a or libc_v8.so; may be a generated file");
 
@@ -576,6 +613,7 @@ fn bootstrapV8(
     gclient_sync.setCwd(b.graph.cwdRelativePath(v8_dir));
     addDepotToolsToPath(gclient_sync, depot_tools_dir);
     useLocalWinToolchain(gclient_sync);
+    allowLongPaths(gclient_sync, std.fs.path.dirname(v8_dir).?);
     if (builtin.os.tag == .windows) {
         // Our tarball copy isn't a git repository.
         gclient_sync.setEnvironmentVariable("DEPOT_TOOLS_UPDATE", "0");
